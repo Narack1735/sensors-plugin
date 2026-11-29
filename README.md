@@ -6,6 +6,7 @@ and Stream Deck+ dials.
 
 ![preview](preview.png)
 ![NVIDIA preview](preview-nvidia.png)
+![CPU and RAM preview](preview-system.png)
 
 ## Features
 - **Three key styles**: gauge, scrolling graph, bar. Press the key to cycle through them.
@@ -19,6 +20,8 @@ and Stream Deck+ dials.
 - Falls back to reading `/sys/class/hwmon` directly if the `sensors` binary is missing.
 - **CPU Load** (%, all cores) from `/proc/stat`. lm-sensors only covers hardware sensors, so load is read
   from the kernel. It is averaged over the time since the previous update, so it follows the update rate.
+- **RAM Used** (GiB, scaled to installed RAM), **RAM Usage** (%), and **Swap Used** if you have swap, from
+  `/proc/meminfo`. "Used" means total minus available, the same figure `free` and GNOME System Monitor show.
 - **NVIDIA GPUs** (proprietary driver) through `nvidia-smi`: GPU temperature, fan %, power draw
   (scaled to the card's power limit), GPU and memory-controller load, VRAM used, core and memory clocks.
   These show up in the sensor list under `nvidia-gpu0`, `nvidia-gpu1`, ….
@@ -36,6 +39,18 @@ The proprietary NVIDIA driver does not report to the kernel's hwmon interface, s
 The plugin calls `nvidia-smi --query-gpu=… --format=csv` (installed with the driver) on every update.
 If `nvidia-smi` is missing it logs once and checks again every 60 s. AMD and Intel GPUs already appear via lm-sensors.
 GeForce cards don't report hotspot or VRAM-junction temperatures through `nvidia-smi`, so only the core temperature is shown.
+
+## Check your system
+`/proc/stat` and `/proc/meminfo` are world-readable (mode 0444) on every Linux kernel, including Ubuntu 26.04,
+so the plugin needs no extra permissions, groups or sudo. To see exactly what the plugin can read on your machine:
+```bash
+node ~/.config/opendeck/plugins/local.lmsensors.sdPlugin/plugin.js --check
+```
+It prints the Node.js version, whether `/proc` is readable, and every reading from every source.
+
+**Ubuntu 26.04:** the stock packages work (`sudo apt install nodejs lm-sensors`). The archive ships Node.js 22.
+If you install Node with **nvm** instead, OpenDeck may not find it when started from the app menu: nvm only adds
+`node` to `PATH` inside terminal shells. Use the apt package, or link it: `sudo ln -s "$(which node)" /usr/local/bin/node`.
 
 ## Install
 ```bash
@@ -59,7 +74,7 @@ local.lmsensors.sdPlugin/
   plugin.js           WebSocket client, polling loop, event handling
   lib/sensors.js      `sensors -j` parser + /sys/class/hwmon fallback, merges all sources
   lib/nvidia.js       nvidia-smi reader for NVIDIA GPUs
-  lib/system.js       CPU load from /proc/stat
+  lib/system.js       CPU load (/proc/stat), RAM and swap (/proc/meminfo)
   lib/render.js       SVG gauge / graph / bar / dial renderers
   pi/sensor.html      property inspector (settings panel)
   icons/              plugin + action icons

@@ -11,6 +11,28 @@ const HISTORY_MAX = 600;          // samples kept per sensor
 const DEFAULT_INTERVAL = 1000;    // ms
 const MIN_INTERVAL = 250;
 
+// ---- self-test: `node plugin.js --check` -------------------------------------
+if (process.argv.includes('--check')) {
+  (async () => {
+    const fs = require('node:fs');
+    const ok = (b) => (b ? 'OK  ' : 'FAIL');
+    console.log(`Node.js ${process.version} ${ok(Number(process.versions.node.split('.')[0]) >= 22)} (needs 22+)`);
+    console.log(`WebSocket client      ${ok(typeof WebSocket !== 'undefined')}`);
+    for (const f of ['/proc/stat', '/proc/meminfo']) {
+      try { fs.accessSync(f, fs.constants.R_OK); console.log(`${f.padEnd(21)} OK   readable`); }
+      catch (e) { console.log(`${f.padEnd(21)} FAIL ${e.code}`); }
+    }
+    const { readAll } = require('./lib/sensors');
+    await readAll();                       // primes the CPU-load delta
+    await new Promise((r) => setTimeout(r, 500));
+    const { source, readings } = await readAll();
+    console.log(`Sources: ${source}, /proc\n`);
+    for (const r of readings) console.log(`  ${r.chip.padEnd(22)} ${r.label.padEnd(18)} ${String(+r.value.toFixed(2)).padStart(9)} ${r.unit}`);
+    if (!readings.some((r) => r.chip !== 'cpu' && r.chip !== 'memory')) console.log('\n  No hardware sensors found: install lm-sensors and run `sudo sensors-detect`.');
+  })();
+  return;
+}
+
 // ---- args -------------------------------------------------------------------
 const args = {};
 for (let i = 2; i < process.argv.length; i += 2) args[process.argv[i].replace(/^-+/, '')] = process.argv[i + 1];
@@ -70,7 +92,8 @@ function viewFor(inst) {
 
   // scale: user value > sensor limits > sensible per-kind default
   let min = numOrU(st.min), max = numOrU(st.max);
-  const fixedScale = min !== undefined && max !== undefined;
+  // Percentages graph on a fixed 0-100 scale unless the user sets one; others auto-fit to recent history.
+  const fixedScale = (min !== undefined && max !== undefined) || ((r.kind === 'util' || r.kind === 'fanpct') && min === undefined && max === undefined);
   if (min === undefined) min = r.kind === 'temp' ? conv(20) : 0;
   if (max === undefined) {
     switch (r.kind) {
