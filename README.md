@@ -17,6 +17,8 @@ and Stream Deck+ dials.
 - **Stream Deck+ dials**: a wide graph on the touch strip. Turn the dial to step through sensors; press it to toggle °C/°F.
 - One `sensors -j` call per tick, shared by all keys. Polling stops when no keys are visible.
 - Falls back to reading `/sys/class/hwmon` directly if the `sensors` binary is missing.
+- **CPU Load** (%, all cores) from `/proc/stat`. lm-sensors only covers hardware sensors, so load is read
+  from the kernel. It is averaged over the time since the previous update, so it follows the update rate.
 - **NVIDIA GPUs** (proprietary driver) through `nvidia-smi`: GPU temperature, fan %, power draw
   (scaled to the card's power limit), GPU and memory-controller load, VRAM used, core and memory clocks.
   These show up in the sensor list under `nvidia-gpu0`, `nvidia-gpu1`, ….
@@ -57,6 +59,7 @@ local.lmsensors.sdPlugin/
   plugin.js           WebSocket client, polling loop, event handling
   lib/sensors.js      `sensors -j` parser + /sys/class/hwmon fallback, merges all sources
   lib/nvidia.js       nvidia-smi reader for NVIDIA GPUs
+  lib/system.js       CPU load from /proc/stat
   lib/render.js       SVG gauge / graph / bar / dial renderers
   pi/sensor.html      property inspector (settings panel)
   icons/              plugin + action icons
