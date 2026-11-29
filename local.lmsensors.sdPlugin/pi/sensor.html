@@ -92,7 +92,7 @@
     syncUi();
   };
 
-  const KIND_ORDER = ['temp', 'fan', 'voltage', 'power', 'current', 'energy', 'freq', 'humidity', 'pwm'];
+  const KIND_ORDER = ['temp', 'util', 'fan', 'fanpct', 'memory', 'voltage', 'power', 'current', 'energy', 'freq', 'humidity', 'pwm'];
   const fmt = (s) => (Number.isInteger(s.value) ? s.value : s.value.toFixed(s.unit === 'V' ? 3 : 1)) + ' ' + s.unit;
 
   let lastSig = '';

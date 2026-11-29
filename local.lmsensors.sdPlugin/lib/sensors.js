@@ -6,6 +6,7 @@
 const { execFile } = require('node:child_process');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { readNvidia } = require('./nvidia');
 
 const SENSORS_BIN = process.env.LMSENSORS_BIN || 'sensors';
 
@@ -127,8 +128,7 @@ async function readViaHwmon(root = '/sys/class/hwmon') {
 
 let warnedFallback = false;
 
-/** @returns {Promise<{source: string, readings: Reading[]}>} */
-async function readAll() {
+async function readHwSensors() {
   try {
     return { source: 'lm-sensors', readings: await readViaSensorsBinary() };
   } catch (e) {
@@ -138,6 +138,15 @@ async function readAll() {
     }
     return { source: 'hwmon', readings: await readViaHwmon() };
   }
+}
+
+/** @returns {Promise<{source: string, readings: Reading[]}>} */
+async function readAll() {
+  const [hw, gpu] = await Promise.all([readHwSensors(), readNvidia()]);
+  return {
+    source: gpu.length ? `${hw.source} + nvidia-smi` : hw.source,
+    readings: [...gpu, ...hw.readings],
+  };
 }
 
 module.exports = { readAll, parseSensorsJson, readViaHwmon };

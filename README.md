@@ -5,6 +5,7 @@ An OpenDeck plugin that shows live hardware sensor readings from **lm-sensors**
 and Stream Deck+ dials.
 
 ![preview](preview.png)
+![NVIDIA preview](preview-nvidia.png)
 
 ## Features
 - **Three key styles**: gauge, scrolling graph, bar. Press the key to cycle through them.
@@ -16,6 +17,9 @@ and Stream Deck+ dials.
 - **Stream Deck+ dials**: a wide graph on the touch strip. Turn the dial to step through sensors; press it to toggle °C/°F.
 - One `sensors -j` call per tick, shared by all keys. Polling stops when no keys are visible.
 - Falls back to reading `/sys/class/hwmon` directly if the `sensors` binary is missing.
+- **NVIDIA GPUs** (proprietary driver) through `nvidia-smi`: GPU temperature, fan %, power draw
+  (scaled to the card's power limit), GPU and memory-controller load, VRAM used, core and memory clocks.
+  These show up in the sensor list under `nvidia-gpu0`, `nvidia-gpu1`, ….
 - No npm dependencies and no build step.
 
 ## Requirements
@@ -24,6 +28,12 @@ and Stream Deck+ dials.
   Node 22 is needed for the built-in `WebSocket` client.
 - `lm-sensors` (`sudo apt install lm-sensors` / `sudo dnf install lm_sensors` / `sudo pacman -S lm_sensors`).
   Run `sudo sensors-detect` once so all your chips are found.
+
+### Why NVIDIA needs its own source
+The proprietary NVIDIA driver does not report to the kernel's hwmon interface, so `sensors` never lists the card.
+The plugin calls `nvidia-smi --query-gpu=… --format=csv` (installed with the driver) on every update.
+If `nvidia-smi` is missing it logs once and checks again every 60 s. AMD and Intel GPUs already appear via lm-sensors.
+GeForce cards don't report hotspot or VRAM-junction temperatures through `nvidia-smi`, so only the core temperature is shown.
 
 ## Install
 ```bash
@@ -45,7 +55,8 @@ Manual install: copy `local.lmsensors.sdPlugin/` into `~/.config/opendeck/plugin
 local.lmsensors.sdPlugin/
   manifest.json       action definition (Keypad + Encoder)
   plugin.js           WebSocket client, polling loop, event handling
-  lib/sensors.js      `sensors -j` parser + /sys/class/hwmon fallback
+  lib/sensors.js      `sensors -j` parser + /sys/class/hwmon fallback, merges all sources
+  lib/nvidia.js       nvidia-smi reader for NVIDIA GPUs
   lib/render.js       SVG gauge / graph / bar / dial renderers
   pi/sensor.html      property inspector (settings panel)
   icons/              plugin + action icons
@@ -54,5 +65,5 @@ local.lmsensors.sdPlugin/
 ## Development
 Run against a mock server, or watch the log while OpenDeck runs it.
 To test without real hardware, put a fake `sensors` script that prints JSON first on `PATH`,
-or point `LMSENSORS_BIN` at it.
+or point `LMSENSORS_BIN` at it (`NVIDIA_SMI_BIN` does the same for `nvidia-smi`).
 Change the plugin ID by renaming the folder and replacing `local.lmsensors` in `manifest.json` and `plugin.js`.

@@ -23,7 +23,7 @@ function formatValue(value, unit) {
   if (value == null || !Number.isFinite(value)) return { num: '--', unit };
   let num;
   switch (unit) {
-    case 'RPM': num = String(Math.round(value)); break;
+    case 'RPM': case '%': case 'MHz': num = String(Math.round(value)); break;
     case 'V': case 'A': num = Math.abs(value) < 10 ? value.toFixed(2) : value.toFixed(1); break;
     case '°C': case '°F': num = Math.abs(value) < 100 ? value.toFixed(1) : String(Math.round(value)); break;
     default: num = Math.abs(value) < 10 ? value.toFixed(2) : Math.abs(value) < 100 ? value.toFixed(1) : String(Math.round(value));
@@ -165,7 +165,7 @@ function bar(s) {
     const x = r1(bx + bw * clamp01((lim - s.min) / (s.max - s.min || 1)));
     marks += `<line x1="${x}" y1="${by - 4}" x2="${x}" y2="${by + bh + 4}" stroke="${lim === s.crit ? C.crit : C.warn}" stroke-width="2.5"/>`;
   }
-  const fmtLim = (v) => formatValue(v, s.unit).num;
+  const fmtLim = (v) => (Number.isInteger(v) ? String(v) : formatValue(v, s.unit).num);
   const numSize = fit(num + unit, 36, 128);
   return wrap(W, W,
     `<text x="72" y="56" font-family="${FONT}" font-size="${numSize}" font-weight="700" fill="${C.text}" text-anchor="middle">${esc(num)}<tspan font-size="${Math.round(numSize * 0.45)}" fill="${C.sub}" dx="3">${esc(unit)}</tspan></text>` +
