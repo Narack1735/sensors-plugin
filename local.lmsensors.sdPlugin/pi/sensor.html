@@ -1,0 +1,143 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>lm-sensors Monitor</title>
+<style>
+  :root { color-scheme: dark; --bg:#2d2d2d; --field:#3d3d3d; --text:#d8d8d8; --sub:#9a9a9a; --accent:#3ecf8e; }
+  body { margin:0; padding:10px 12px; background:var(--bg); color:var(--text); font:13px system-ui, sans-serif; }
+  .row { display:flex; align-items:center; gap:8px; margin:0 0 8px; }
+  .row > label { flex:0 0 92px; color:var(--sub); }
+  .row > .ctl { flex:1; min-width:0; display:flex; gap:6px; align-items:center; }
+  select, input[type=text], input[type=number] {
+    flex:1; min-width:0; box-sizing:border-box; background:var(--field); color:var(--text);
+    border:1px solid #4a4a4a; border-radius:4px; padding:4px 6px; font:inherit;
+  }
+  input[type=color] { width:36px; height:26px; padding:0; border:none; background:none; }
+  .seg { display:flex; flex:1; border:1px solid #4a4a4a; border-radius:4px; overflow:hidden; }
+  .seg button { flex:1; background:var(--field); color:var(--text); border:0; padding:5px 0; font:inherit; cursor:pointer; }
+  .seg button + button { border-left:1px solid #4a4a4a; }
+  .seg button.on { background:var(--accent); color:#111; font-weight:600; }
+  .hint { color:var(--sub); font-size:11px; margin:-2px 0 10px 100px; }
+  .live { font-variant-numeric:tabular-nums; color:var(--accent); white-space:nowrap; }
+  small.btn { color:var(--sub); cursor:pointer; text-decoration:underline; }
+  hr { border:0; border-top:1px solid #444; margin:12px 0; }
+</style>
+</head>
+<body>
+  <div class="row"><label for="sensorId">Sensor</label>
+    <div class="ctl"><select id="sensorId"><option value="">Loading…</option></select></div></div>
+  <div class="hint"><span id="live" class="live"></span> <span id="src"></span></div>
+
+  <div class="row"><label>Style</label>
+    <div class="ctl"><div class="seg" id="style">
+      <button data-v="gauge">Gauge</button><button data-v="graph">Graph</button><button data-v="bar">Bar</button>
+    </div></div></div>
+
+  <div class="row"><label for="label">Label</label>
+    <div class="ctl"><input id="label" type="text" placeholder="(sensor name)"></div></div>
+
+  <div class="row" id="fRow"><label for="fahrenheit">Fahrenheit</label>
+    <div class="ctl"><input id="fahrenheit" type="checkbox"></div></div>
+
+  <hr>
+  <div class="row"><label>Scale</label>
+    <div class="ctl"><input id="min" type="number" step="any" placeholder="min auto"><input id="max" type="number" step="any" placeholder="max auto"></div></div>
+  <div class="row"><label>Warn / Crit</label>
+    <div class="ctl"><input id="warn" type="number" step="any" placeholder="auto"><input id="crit" type="number" step="any" placeholder="auto"></div></div>
+  <div class="hint">Leave blank to use the limits the chip reports (e.g. temp*_max / temp*_crit). Thresholds turn the key amber / red.</div>
+
+  <div class="row"><label for="color">Normal color</label>
+    <div class="ctl"><input id="color" type="color" value="#3ecf8e"><small class="btn" id="colorReset">reset</small></div></div>
+
+  <hr>
+  <div class="row"><label for="interval">Update every</label>
+    <div class="ctl"><select id="interval">
+      <option value="250">0.25 s</option><option value="500">0.5 s</option><option value="1000" selected>1 s</option>
+      <option value="2000">2 s</option><option value="5000">5 s</option></select></div></div>
+  <div class="row"><label for="historyLength">Graph length</label>
+    <div class="ctl"><select id="historyLength">
+      <option value="30">30 samples</option><option value="60" selected>60 samples</option>
+      <option value="120">120 samples</option><option value="300">300 samples</option></select></div></div>
+
+<script>
+  let ws, uuid, action, settings = {}, sensors = [];
+  const $ = (id) => document.getElementById(id);
+  const DEFAULT_COLOR = '#3ecf8e';
+
+  function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+  function save() { send({ event: 'setSettings', context: uuid, payload: settings }); }
+  function set(key, value) { settings[key] = value; save(); syncUi(); }
+
+  // Entry point called by OpenDeck / Stream Deck.
+  window.connectElgatoStreamDeckSocket = function (port, inUUID, registerEvent, info, actionInfo) {
+    uuid = inUUID;
+    try { const ai = typeof actionInfo === 'string' ? JSON.parse(actionInfo) : actionInfo; action = ai.action; settings = ai.payload?.settings || {}; } catch {}
+    ws = new WebSocket('ws://127.0.0.1:' + port);
+    ws.onopen = () => {
+      send({ event: registerEvent, uuid });
+      send({ event: 'getSettings', context: uuid });
+      send({ event: 'sendToPlugin', action, context: uuid, payload: { type: 'getSensors' } });
+    };
+    ws.onmessage = (e) => {
+      const msg = JSON.parse(e.data);
+      if (msg.event === 'didReceiveSettings') { settings = msg.payload?.settings || {}; syncUi(); }
+      if (msg.event === 'sendToPropertyInspector' && msg.payload?.type === 'sensors') {
+        sensors = msg.payload.sensors || [];
+        $('src').textContent = '· via ' + msg.payload.source;
+        buildSensorList();
+        syncUi();
+      }
+    };
+    syncUi();
+  };
+
+  const KIND_ORDER = ['temp', 'fan', 'voltage', 'power', 'current', 'energy', 'freq', 'humidity', 'pwm'];
+  const fmt = (s) => (Number.isInteger(s.value) ? s.value : s.value.toFixed(s.unit === 'V' ? 3 : 1)) + ' ' + s.unit;
+
+  let lastSig = '';
+  function buildSensorList() {
+    const sel = $('sensorId');
+    const sig = sensors.map((s) => s.id).join('|');
+    if (sig === lastSig) return; // keep the open dropdown stable on live updates
+    lastSig = sig;
+    sel.innerHTML = '';
+    if (!sensors.length) { sel.add(new Option('No sensors found — is lm-sensors set up? (run sensors-detect)', '')); return; }
+    const byChip = new Map();
+    for (const s of sensors) { if (!byChip.has(s.chip)) byChip.set(s.chip, []); byChip.get(s.chip).push(s); }
+    for (const [chip, list] of byChip) {
+      const g = document.createElement('optgroup');
+      g.label = chip + (list[0].adapter ? '  (' + list[0].adapter + ')' : '');
+      list.sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind));
+      for (const s of list) g.appendChild(new Option(s.label + '  — ' + fmt(s), s.id));
+      sel.appendChild(g);
+    }
+  }
+
+  function syncUi() {
+    const cur = sensors.find((s) => s.id === settings.sensorId);
+    if (settings.sensorId && !cur && sensors.length && !$('sensorId').querySelector('option[value="' + CSS.escape(settings.sensorId) + '"]')) {
+      $('sensorId').add(new Option(settings.sensorId + ' (missing)', settings.sensorId));
+    }
+    $('sensorId').value = settings.sensorId || '';
+    $('live').textContent = cur ? 'Now: ' + fmt(cur) + (cur.crit != null ? '  (crit ' + cur.crit + ')' : '') : '';
+    $('fRow').style.display = !cur || cur.kind === 'temp' ? '' : 'none';
+    for (const b of $('style').children) b.classList.toggle('on', b.dataset.v === (settings.style || 'gauge'));
+    for (const id of ['label', 'min', 'max', 'warn', 'crit']) if (document.activeElement !== $(id)) $(id).value = settings[id] ?? '';
+    $('fahrenheit').checked = !!settings.fahrenheit;
+    $('color').value = settings.color || DEFAULT_COLOR;
+    $('interval').value = String(settings.interval || 1000);
+    $('historyLength').value = String(settings.historyLength || 60);
+  }
+
+  $('sensorId').onchange = (e) => set('sensorId', e.target.value);
+  $('style').onclick = (e) => { if (e.target.dataset.v) set('style', e.target.dataset.v); };
+  for (const id of ['label', 'min', 'max', 'warn', 'crit']) $(id).onchange = (e) => set(id, e.target.value.trim());
+  $('fahrenheit').onchange = (e) => set('fahrenheit', e.target.checked);
+  $('color').oninput = (e) => set('color', e.target.value);
+  $('colorReset').onclick = () => set('color', '');
+  $('interval').onchange = (e) => set('interval', Number(e.target.value));
+  $('historyLength').onchange = (e) => set('historyLength', Number(e.target.value));
+</script>
+</body>
+</html>

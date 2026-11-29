@@ -1,0 +1,28 @@
+{
+  "Name": "lm-sensors Monitor",
+  "Description": "Live hardware sensor readings (temperatures, fans, voltages, power) from lm-sensors, drawn as gauges, graphs or bars.",
+  "Author": "you",
+  "Version": "1.0.0",
+  "SDKVersion": 2,
+  "CodePath": "plugin.js",
+  "CodePathLin": "plugin.js",
+  "Icon": "icons/plugin",
+  "Category": "System Sensors",
+  "CategoryIcon": "icons/plugin",
+  "OS": [{ "Platform": "linux" }],
+  "Actions": [
+    {
+      "UUID": "local.lmsensors.sensor",
+      "Name": "Sensor",
+      "Icon": "icons/action",
+      "Tooltip": "Show one lm-sensors reading in real time. Press to cycle gauge / graph / bar.",
+      "PropertyInspectorPath": "pi/sensor.html",
+      "Controllers": ["Keypad", "Encoder"],
+      "SupportedInMultiActions": false,
+      "States": [{ "Image": "icons/action" }],
+      "Encoder": {
+        "TriggerDescription": { "Rotate": "Switch sensor", "Push": "Toggle °C / °F" }
+      }
+    }
+  ]
+}
