@@ -45,7 +45,7 @@
     <div class="ctl"><input id="min" type="number" step="any" placeholder="min auto"><input id="max" type="number" step="any" placeholder="max auto"></div></div>
   <div class="row"><label>Warn / Crit</label>
     <div class="ctl"><input id="warn" type="number" step="any" placeholder="auto"><input id="crit" type="number" step="any" placeholder="auto"></div></div>
-  <div class="hint">Leave blank to use the limits the chip reports (e.g. temp*_max / temp*_crit). Thresholds turn the key amber / red.</div>
+  <div class="hint" id="threshHint">Leave blank to use the limits the chip reports (e.g. temp*_max / temp*_crit). Thresholds turn the key amber / red.</div>
 
   <div class="row"><label for="color">Normal color</label>
     <div class="ctl"><input id="color" type="color" value="#3ecf8e"><small class="btn" id="colorReset">reset</small></div></div>
@@ -92,8 +92,8 @@
     syncUi();
   };
 
-  const KIND_ORDER = ['temp', 'util', 'fan', 'fanpct', 'memory', 'voltage', 'power', 'current', 'energy', 'freq', 'humidity', 'pwm'];
-  const fmt = (s) => (Number.isInteger(s.value) ? s.value : s.value.toFixed(s.unit === 'V' ? 3 : 1)) + ' ' + s.unit;
+  const KIND_ORDER = ['fps', 'frametime', 'temp', 'util', 'fan', 'fanpct', 'memory', 'voltage', 'power', 'current', 'energy', 'freq', 'humidity', 'pwm'];
+  const fmt = (s) => s.value == null ? (s.status || '--') : (Number.isInteger(s.value) ? s.value : s.value.toFixed(s.unit === 'V' ? 3 : 1)) + ' ' + s.unit;
 
   let lastSig = '';
   function buildSensorList() {
@@ -122,6 +122,9 @@
     $('sensorId').value = settings.sensorId || '';
     $('live').textContent = cur ? 'Now: ' + fmt(cur) + (cur.crit != null ? '  (crit ' + cur.crit + ')' : '') : '';
     $('fRow').style.display = !cur || cur.kind === 'temp' ? '' : 'none';
+    $('threshHint').textContent = cur && cur.kind === 'fps'
+      ? 'FPS: the key turns amber / red when FPS drops to or below these values. Blank = no colouring.'
+      : 'Leave blank to use the limits the chip reports (e.g. temp*_max / temp*_crit). Thresholds turn the key amber / red.';
     for (const b of $('style').children) b.classList.toggle('on', b.dataset.v === (settings.style || 'gauge'));
     for (const id of ['label', 'min', 'max', 'warn', 'crit']) if (document.activeElement !== $(id)) $(id).value = settings[id] ?? '';
     $('fahrenheit').checked = !!settings.fahrenheit;

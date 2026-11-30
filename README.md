@@ -7,6 +7,7 @@ and Stream Deck+ dials.
 ![preview](preview.png)
 ![NVIDIA preview](preview-nvidia.png)
 ![CPU and RAM preview](preview-system.png)
+![FPS preview](preview-fps.png)
 
 ## Features
 - **Three key styles**: gauge, scrolling graph, bar. Press the key to cycle through them.
@@ -22,6 +23,8 @@ and Stream Deck+ dials.
   from the kernel. It is averaged over the time since the previous update, so it follows the update rate.
 - **RAM Used** (GiB, scaled to installed RAM), **RAM Usage** (%), and **Swap Used** if you have swap, from
   `/proc/meminfo`. "Used" means total minus available, the same figure `free` and GNOME System Monitor show.
+- **Game FPS and frame time** from MangoHud logs (see *Game FPS* below), labelled with the game's name.
+  The key shows "No game" when nothing is running, and the warn/crit colours trigger when FPS drops **below** them.
 - **NVIDIA GPUs** (proprietary driver) through `nvidia-smi`: GPU temperature, fan %, power draw
   (scaled to the card's power limit), GPU and memory-controller load, VRAM used, core and memory clocks.
   These show up in the sensor list under `nvidia-gpu0`, `nvidia-gpu1`, ….
@@ -39,6 +42,37 @@ The proprietary NVIDIA driver does not report to the kernel's hwmon interface, s
 The plugin calls `nvidia-smi --query-gpu=… --format=csv` (installed with the driver) on every update.
 If `nvidia-smi` is missing it logs once and checks again every 60 s. AMD and Intel GPUs already appear via lm-sensors.
 GeForce cards don't report hotspot or VRAM-junction temperatures through `nvidia-smi`, so only the core temperature is shown.
+
+## Game FPS (MangoHud)
+Linux has no system-wide FPS counter, so the FPS reading comes from MangoHud, which logs each game's frame rate
+to a file the plugin reads live. Set it up once per game:
+
+1. Install MangoHud: `sudo apt install mangohud`
+2. Create a MangoHud config for the game. For Star Citizen (Wine, via LUG Helper) the file is
+   `~/.config/MangoHud/wine-StarCitizen.conf`. For other games use `~/.config/MangoHud/MangoHud.conf`
+   or MangoHud's per-game file names.
+   ```bash
+   mkdir -p ~/.config/MangoHud ~/.local/share/opendeck-fps && cat > ~/.config/MangoHud/wine-StarCitizen.conf <<'CONF'
+   output_folder=~/.local/share/opendeck-fps
+   autostart_log=1
+   log_interval=100
+   alpha=0
+   background_alpha=0
+   CONF
+   ```
+   `alpha=0` / `background_alpha=0` make the on-screen overlay invisible; delete them to keep the overlay.
+   **Don't use `no_display`**: in MangoHud 0.8.2 (Ubuntu 26.04) it stops `autostart_log` from ever starting.
+   MangoHud does not create `output_folder` itself; the plugin creates it on start-up, and the command above does too.
+3. Enable MangoHud for the game:
+   - **Star Citizen:** in `~/Games/star-citizen/sc-launch.sh` (or LUG Helper → Maintenance and Troubleshooting →
+     Edit launch script) uncomment `export MANGOHUD=1`. If you use NVIDIA Smooth Motion, also add
+     `export NVPRESENT_QUEUE_FAMILY=1`; the LUG warns MangoHud can otherwise crash the game.
+   - **Steam games:** launch options `mangohud %command%`. Lutris and Heroic have a MangoHud toggle.
+4. Add a **Sensor** key and choose **FPS** or **Frame time** in the list.
+
+The plugin shows the average over the last second and deletes MangoHud logs older than 24 hours from
+`~/.local/share/opendeck-fps` (only files named the way MangoHud names them). A log grows by about 3 MB per hour.
+To use another folder, set `LMSENSORS_FPS_DIR`.
 
 ## Check your system
 `/proc/stat` and `/proc/meminfo` are world-readable (mode 0444) on every Linux kernel, including Ubuntu 26.04,
@@ -75,6 +109,7 @@ local.lmsensors.sdPlugin/
   lib/sensors.js      `sensors -j` parser + /sys/class/hwmon fallback, merges all sources
   lib/nvidia.js       nvidia-smi reader for NVIDIA GPUs
   lib/system.js       CPU load (/proc/stat), RAM and swap (/proc/meminfo)
+  lib/mangohud.js     game FPS / frame time from MangoHud logs
   lib/render.js       SVG gauge / graph / bar / dial renderers
   pi/sensor.html      property inspector (settings panel)
   icons/              plugin + action icons

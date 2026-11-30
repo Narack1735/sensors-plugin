@@ -86,7 +86,7 @@ function viewFor(inst) {
   if (!st.sensorId) return { style, state: { label: 'Select sensor', value: null, unit: '', min: 0, max: 1, history: [] } };
   if (!r) return { style, state: { label: st.label || 'Not found', value: null, unit: '', min: 0, max: 1, history: [], error: latest.size ? 'Not found' : 'No sensors' } };
 
-  const ser = series.get(r.id) || { history: [], peak: r.value };
+  const ser = series.get(r.id) || { history: [], peak: Number.isFinite(r.value) ? r.value : 0 };
   const fahrenheit = r.kind === 'temp' && !!st.fahrenheit;
   const conv = fahrenheit ? cToF : (x) => x;
 
@@ -100,6 +100,7 @@ function viewFor(inst) {
       case 'temp': max = conv(r.crit ?? r.max ?? 100); break;
       case 'humidity': case 'pwm': max = 100; break;
       case 'voltage': max = r.max ?? niceCeil(Math.abs(ser.peak) * 1.25); break;
+      case 'fps': max = niceCeil(Math.max(ser.peak * 1.1, 60)); break;
       default: max = r.max ?? niceCeil(Math.max(ser.peak * 1.1, r.kind === 'fan' ? 1000 : 1));
     }
   }
@@ -113,11 +114,13 @@ function viewFor(inst) {
     style,
     state: {
       label: st.label || r.label,
-      value: conv(r.value),
+      value: Number.isFinite(r.value) ? conv(r.value) : null,
+      error: Number.isFinite(r.value) ? undefined : r.status,
+      invert: r.kind === 'fps', // for FPS, warn/crit mean at-or-below
       unit: fahrenheit ? '°F' : r.unit,
       min, max, warn, crit, fixedScale,
       color: st.color || undefined,
-      history: ser.history.slice(-histLen).map(conv),
+      history: Number.isFinite(r.value) ? ser.history.slice(-histLen).map(conv) : [],
     },
   };
 }
@@ -140,7 +143,7 @@ function sendSensorList(context) {
     payload: {
       type: 'sensors',
       source,
-      sensors: latestList.map(({ id, chip, adapter, label, kind, unit, value, max, crit }) => ({ id, chip, adapter, label, kind, unit, value, max, crit })),
+      sensors: latestList.map(({ id, chip, adapter, label, kind, unit, value, max, crit, status }) => ({ id, chip, adapter, label, kind, unit, value, max, crit, status })),
     },
   });
 }
@@ -172,6 +175,7 @@ async function poll() {
     latestList = res.readings;
     latest = new Map(res.readings.map((r) => [r.id, r]));
     for (const r of res.readings) {
+      if (!Number.isFinite(r.value)) continue; // e.g. FPS while no game is running
       let s = series.get(r.id);
       if (!s) series.set(r.id, (s = { history: [], peak: r.value }));
       s.history.push(r.value);

@@ -8,6 +8,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { readNvidia } = require('./nvidia');
 const { readSystem } = require('./system');
+const { readFps } = require('./mangohud');
 
 const SENSORS_BIN = process.env.LMSENSORS_BIN || 'sensors';
 
@@ -143,10 +144,10 @@ async function readHwSensors() {
 
 /** @returns {Promise<{source: string, readings: Reading[]}>} */
 async function readAll() {
-  const [hw, gpu, sys] = await Promise.all([readHwSensors(), readNvidia(), readSystem()]);
+  const [hw, gpu, sys, fps] = await Promise.all([readHwSensors(), readNvidia(), readSystem(), readFps()]);
   return {
     source: gpu.length ? `${hw.source} + nvidia-smi` : hw.source,
-    readings: [...sys, ...gpu, ...hw.readings],
+    readings: [...fps, ...sys, ...gpu, ...hw.readings],
   };
 }
 

@@ -24,6 +24,7 @@ function formatValue(value, unit) {
   let num;
   switch (unit) {
     case 'RPM': case '%': case 'MHz': num = String(Math.round(value)); break;
+    case 'FPS': num = value < 10 ? value.toFixed(1) : String(Math.round(value)); break;
     case 'V': case 'A': num = Math.abs(value) < 10 ? value.toFixed(2) : value.toFixed(1); break;
     case '°C': case '°F': num = Math.abs(value) < 100 ? value.toFixed(1) : String(Math.round(value)); break;
     default: num = Math.abs(value) < 10 ? value.toFixed(2) : Math.abs(value) < 100 ? value.toFixed(1) : String(Math.round(value));
@@ -31,9 +32,10 @@ function formatValue(value, unit) {
   return { num, unit };
 }
 
-function levelColor(v, warn, crit, color) {
-  if (Number.isFinite(crit) && v >= crit) return C.crit;
-  if (Number.isFinite(warn) && v >= warn) return C.warn;
+function levelColor(v, warn, crit, color, invert) {
+  const bad = (lim) => Number.isFinite(lim) && (invert ? v <= lim : v >= lim);
+  if (bad(crit)) return C.crit;
+  if (bad(warn)) return C.warn;
   return color || C.ok;
 }
 
@@ -76,7 +78,7 @@ function arc(cx, cy, r, a0, a1) {
 function gauge(s) {
   const W = 144, cx = 72, cy = 76, r = 50, a0 = 150, a1 = 390;
   const t = s.value == null ? 0 : clamp01((s.value - s.min) / (s.max - s.min || 1));
-  const col = s.value == null ? C.sub : levelColor(s.value, s.warn, s.crit, s.color);
+  const col = s.value == null ? C.sub : levelColor(s.value, s.warn, s.crit, s.color, s.invert);
   const { num, unit } = formatValue(s.value, s.unit);
   let ticks = '';
   for (const lim of [s.warn, s.crit]) {
@@ -120,7 +122,7 @@ function graphScale(s) {
 }
 
 function graph(s, W = 144, H = 144) {
-  const col = s.value == null ? C.sub : levelColor(s.value, s.warn, s.crit, s.color);
+  const col = s.value == null ? C.sub : levelColor(s.value, s.warn, s.crit, s.color, s.invert);
   const { num, unit } = formatValue(s.value, s.unit);
   const wide = W > H;
   const gx = wide ? 92 : 6, gy = wide ? 10 : 58, gw = wide ? W - 98 : W - 12, gh = wide ? H - 20 : 56;
@@ -156,7 +158,7 @@ function graph(s, W = 144, H = 144) {
 function bar(s) {
   const W = 144;
   const t = s.value == null ? 0 : clamp01((s.value - s.min) / (s.max - s.min || 1));
-  const col = s.value == null ? C.sub : levelColor(s.value, s.warn, s.crit, s.color);
+  const col = s.value == null ? C.sub : levelColor(s.value, s.warn, s.crit, s.color, s.invert);
   const { num, unit } = formatValue(s.value, s.unit);
   const bx = 12, by = 74, bw = 120, bh = 20;
   let marks = '';
